@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>バーチャルオフィス</title>
+<style>
+  /* 色をまとめて変えたいときはここ（木の茶色系がデフォルト） */
+  :root {
+    --wood: #7a5230;
+    --wood-dark: #5d3d20;
+    --cream: #fdf6e3;
+    --green: #4e9a3d;
+    --orange: #e8842e;
+    --ink: #4a3220;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #2e4a26;
+    font-family: "Yu Gothic UI", "Meiryo", "Hiragino Maru Gothic ProN", sans-serif;
+    color: var(--ink);
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh;
+  }
+  /* ====== 舞台（16:9固定・全画面で見る設計） ====== */
+  #stage {
+    position: relative;
+    width: 100vw; max-width: 177.8vh;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    box-shadow: 0 10px 40px rgba(0,0,0,.45);
+  }
+  #bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  /* ====== キャラ ====== */
+  .member {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    transition: left 2.5s ease-in-out, top 2.5s ease-in-out, opacity .6s ease;
+    text-align: center;
+  }
+  .member img { width: 100%; display: block; animation: bob 3.2s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-2.5%) } }
+  .member .tag {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: -4%;
+    display: flex; gap: .3em; align-items: center; white-space: nowrap;
+    background: rgba(253,246,227,.95);
+    border: 2px solid var(--wood);
+    border-radius: 999px;
+    padding: .15em .6em;
+    font-size: .72vw; font-weight: bold;
+  }
+  .member .role { font-size: .6vw; padding: .05em .5em; border-radius: 999px; background: var(--wood); color: var(--cream); }
+  .member .status { font-size: .62vw; padding: .05em .5em; border-radius: 999px; color: #fff; }
+  /* 画像が見つからないときの代役（絵文字キャラ） */
+  .member .fallback {
+    width: 100%; aspect-ratio: 1 / 1;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 3.2vw;
+    background: rgba(253,246,227,.85);
+    border: 3px dashed var(--wood); border-radius: 50%;
+    animation: bob 3.2s ease-in-out infinite;
+  }
+  .st-work  { background: var(--green); }
+  .st-break { background: var(--orange); }
+  .st-mtg   { background: #3f7fbf; }
+  .st-out   { background: #9a8f80; }
+  .bubble {
+    position: absolute; left: 55%; bottom: 103%;
+    background: #fff; border: 2.5px solid var(--wood);
+    border-radius: 1em; padding: .35em .7em;
+    font-size: .78vw; font-weight: bold; white-space: nowrap;
+    opacity: 0; transition: opacity .35s ease;
+    box-shadow: 0 3px 8px rgba(0,0,0,.18);
+  }
+  .bubble::after {
+    content: ""; position: absolute; left: 18%; top: 100%;
+    border: .45em solid transparent; border-top-color: var(--wood);
+  }
+  .bubble.show { opacity: 1; }
+
+  /* ====== パネル ====== */
+  .panel {
+    position: absolute;
+    background: rgba(253,246,227,.94);
+    border: 3px solid var(--wood);
+    border-radius: .9vw;
+    box-shadow: 0 4px 14px rgba(40,25,5,.3);
+    padding: .6vw .8vw;
+  }
+  .panel h2 {
+    font-size: .95vw; color: #fff; background: var(--wood);
+    margin: -.6vw -.8vw .5vw; padding: .28vw .8vw;
+    border-radius: .55vw .55vw 0 0;
+    display: flex; align-items: center; gap: .4em;
+  }
+  #topbar {
+    position: absolute; top: 1.2%; left: 1%; right: 1%;
+    display: flex; gap: .7vw; align-items: stretch; z-index: 30;
+  }
+  .chip {
+    background: rgba(253,246,227,.94);
+    border: 3px solid var(--wood);
+    border-radius: .8vw;
+    padding: .35vw .9vw;
+    font-size: .95vw; font-weight: bold;
+    display: flex; align-items: center; gap: .5em;
+    box-shadow: 0 3px 10px rgba(40,25,5,.3);
+  }
+  .chip .big { font-size: 1.25vw; color: var(--wood-dark); }
+  #logo { background: var(--wood); color: var(--cream); font-size: 1.25vw; }
+  #logo small { font-size: .62vw; font-weight: normal; opacity: .85; display: block; }
+  #demo-badge { background: var(--orange); color: #fff; border-color: #b95f12; }
+  .meter { width: 7vw; height: .75vw; background: #d9c9a8; border-radius: 999px; overflow: hidden; }
+  .meter > i { display: block; height: 100%; background: linear-gradient(90deg, #7fc25f, #4e9a3d); border-radius: 999px; transition: width .8s ease; }
+  #clock { margin-left: auto; }
+
+  #news   { top: 10%;  right: 1%; width: 20%; z-index: 30; }
+  #board  { top: 37%;  right: 1%; width: 20%; z-index: 30; }
+  #sched  { top: 71%;  right: 1%; width: 20%; z-index: 30; }
+  #news ul { list-style: none; }
+  #news li {
+    font-size: .78vw; padding: .3em .1em; border-bottom: 1px dashed #cbb890;
+    display: flex; gap: .45em; align-items: baseline;
+    animation: slidein .5s ease;
+  }
+  #news li:last-child { border-bottom: none; }
+  #news .t { color: #9a8158; font-size: .65vw; flex-shrink: 0; }
+  @keyframes slidein { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1 } }
+  .task { margin-bottom: .5vw; font-size: .78vw; font-weight: bold; }
+  .task .row { display: flex; justify-content: space-between; margin-bottom: .15vw; }
+  .task .pct { color: var(--green); }
+  .task .meter { width: 100%; }
+  #sched table { width: 100%; border-collapse: collapse; font-size: .78vw; }
+  #sched td { padding: .22em .2em; border-bottom: 1px dashed #cbb890; }
+  #sched tr:last-child td { border-bottom: none; }
+  #sched td:first-child { color: var(--orange); font-weight: bold; width: 3.2em; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <img id="bg" src="background.png" alt="">
+  <div id="topbar">
+    <div class="chip" id="logo"><span id="company-title"></span><small id="company-subtitle"></small></div>
+    <div class="chip">🌱 きょうのミッション <span class="big" id="mission">0</span>/<span id="mission-max">20</span> <span class="meter"><i id="mission-bar"></i></span></div>
+    <div class="chip">💚 在席 <span class="big" id="onsite">0</span>人</div>
+    <div class="chip">⭐ ポイント <span class="big" id="points">0</span></div>
+    <div class="chip" id="demo-badge">DEMO（データはサンプル）</div>
+    <div class="chip" id="clock">--:--</div>
+  </div>
+  <div class="panel" id="news"><h2>🔔 おしらせ</h2><ul id="news-list"></ul></div>
+  <div class="panel" id="board"><h2>🌿 進行ボード</h2><div id="tasks"></div></div>
+  <div class="panel" id="sched"><h2>📅 きょうのよてい</h2><table id="sched-table"></table></div>
+</div>
+
+<script>
+/* ================================================================
+   ★ 設定はぜんぶこのCONFIG。ここを書き換えるだけで自分の会社になる ★
+   - members: 社員。増やすときは行をコピーして sprite の画像を追加
+   - spots: キャラの立ち位置（left%, top%）。社員数×1.5個が目安。
+     topはキャラの「足元」の位置。背景の建物・池を避けて小道や広場に置く
+================================================================ */
+const CONFIG = {
+  company: { title: "🐾 マイAIカンパニー", subtitle: "みんなでつくる、しあわせしごと園" },
+
+  members: [
+    /* role（役割）は references/role-catalog.md の選択式カタログから。emojiは画像が無いときの代役 */
+    { id: "m1", name: "パンダ部長", role: "統括",         emoji: "🐼", sprite: "sprites/panda.png",  lines: ["全体を見てますよ", "これは良い企画…！", "順調ですよ"] },
+    { id: "m2", name: "キツネ",     role: "リサーチ係",   emoji: "🦊", sprite: "sprites/fox.png",    lines: ["裏取りしてきます", "ソースを確認中", "調査まとまった！"] },
+    { id: "m3", name: "ウサギ",     role: "ライティング係", emoji: "🐰", sprite: "sprites/rabbit.png", lines: ["下書き書いてます", "推敲ちゅう…", "見出しどうしよ"] }
+    /* ▼社員を増やすときは、この形で行を足す（30名までOK）
+    { id: "m4", name: "ペンギン", role: "開発係", emoji: "🐧", sprite: "sprites/penguin.png", lines: ["コーディング中", "テスト通った！"] },
+    */
+  ],
+
+  spots: [
+    { x: 24, y: 62 }, { x: 46, y: 52 }, { x: 57, y: 68 }, { x: 34, y: 84 },
+    { x: 63, y: 86 }, { x: 28, y: 50 }, { x: 49, y: 42 }, { x: 30, y: 74 },
+    { x: 69, y: 64 }, { x: 57, y: 94 }, { x: 43, y: 96 }, { x: 44, y: 78 }
+  ],
+
+  statuses: [
+    { key: "work",  label: "しごと中",   cls: "st-work",  weight: 6 },
+    { key: "break", label: "きゅうけい", cls: "st-break", weight: 2 },
+    { key: "mtg",   label: "かいぎ中",   cls: "st-mtg",   weight: 2 },
+    { key: "out",   label: "おでかけ",   cls: "st-out",   weight: 1 }
+  ],
+  breakLines: ["ひとやすみ〜", "お茶おいしい", "ちょっと背伸び"],
+  mtgLines:   ["会議いってきます", "この件どう思う？", "ナイスアイデア！"],
+  moveLines:  ["よいしょ、席がえ", "気分転換〜", "あっちで作業しよ"],
+
+  newsPool: [
+    "が企画書を共有しました！",
+    "がタスクを1つ完了しました 🎉",
+    "が資料をアップしました",
+    "にいいねが届きました 💚",
+    "が新しいアイデアを投稿しました 💡"
+  ],
+  tasks: [
+    { name: "しんきかくの準備", owner: "パンダ部長", pct: 60 },
+    { name: "ホームページの模様がえ", owner: "キツネ", pct: 45 },
+    { name: "イベントの準備", owner: "みんな", pct: 30 }
+  ],
+  schedule: [
+    ["10:00", "あさの進捗会議"],
+    ["13:00", "おやつタイム"],
+    ["15:00", "企画ブレスト"],
+    ["17:30", "きょうのふりかえり"]
+  ],
+  startPoints: 1000, missionStart: 12, missionMax: 20
+};
+
+/* ============ 以下は仕組み。基本さわらなくてよい ============ */
+const stage = document.getElementById("stage");
+const usedSpots = new Map();
+let points = CONFIG.startPoints, mission = CONFIG.missionStart;
+
+document.getElementById("company-title").textContent = CONFIG.company.title;
+document.getElementById("company-subtitle").textContent = CONFIG.company.subtitle;
+document.getElementById("mission").textContent = mission;
+document.getElementById("mission-max").textContent = CONFIG.missionMax;
+document.getElementById("mission-bar").style.width = (mission / CONFIG.missionMax * 100) + "%";
+document.getElementById("points").textContent = points.toLocaleString();
+document.getElementById("sched-table").innerHTML =
+  CONFIG.schedule.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
+
+function pickSpot(exclude) {
+  const taken = new Set(usedSpots.values());
+  const free = CONFIG.spots.map((s, i) => i).filter(i => !taken.has(i) && i !== exclude);
+  return free[Math.floor(Math.random() * free.length)];
+}
+function weightedStatus() {
+  const pool = [];
+  CONFIG.statuses.forEach(s => { for (let i = 0; i < s.weight; i++) pool.push(s); });
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+CONFIG.members.forEach(m => {
+  const el = document.createElement("div");
+  el.className = "member";
+  el.id = "m-" + m.id;
+  const spotIdx = pickSpot(-1);
+  usedSpots.set(m.id, spotIdx);
+  const s = CONFIG.spots[spotIdx];
+  el.style.left = s.x + "%";
+  el.style.top = s.y + "%";
+  el.style.width = (8.0 + (s.y - 30) * 0.04) + "%";
+  el.style.zIndex = Math.round(s.y);
+  el.innerHTML = `
+    <div class="bubble" id="b-${m.id}"></div>
+    <img src="${m.sprite}" alt="${m.name}">
+    <div class="tag"><span>${m.name}</span>${m.role ? `<span class="role">${m.role}</span>` : ""}<span class="status st-work" id="st-${m.id}">しごと中</span></div>`;
+  stage.appendChild(el);
+  // 画像が見つからない場合は絵文字の代役に切り替える（骨組みだけでも動くように）
+  const img = el.querySelector("img");
+  img.addEventListener("error", () => {
+    const d = document.createElement("div");
+    d.className = "fallback";
+    d.textContent = m.emoji || "🙂";
+    img.replaceWith(d);
+  });
+  m.status = "work";
+});
+
+// 背景画像が無ければ、空と草原ふうのグラデーションで代用
+document.getElementById("bg").addEventListener("error", function () {
+  this.style.display = "none";
+  stage.style.background = "linear-gradient(#bfe3f7, #e8f5d0 55%, #a8d98a)";
+});
+
+function say(m, text, ms = 2600) {
+  const b = document.getElementById("b-" + m.id);
+  b.textContent = text;
+  b.classList.add("show");
+  setTimeout(() => b.classList.remove("show"), ms);
+}
+function randomLine(m) {
+  if (m.status === "break") return CONFIG.breakLines[Math.floor(Math.random() * CONFIG.breakLines.length)];
+  if (m.status === "mtg")   return CONFIG.mtgLines[Math.floor(Math.random() * CONFIG.mtgLines.length)];
+  return m.lines[Math.floor(Math.random() * m.lines.length)];
+}
+
+function tick() {
+  const m = CONFIG.members[Math.floor(Math.random() * CONFIG.members.length)];
+  const el = document.getElementById("m-" + m.id);
+  const st = weightedStatus();
+  const stEl = document.getElementById("st-" + m.id);
+  m.status = st.key;
+  stEl.textContent = st.label;
+  stEl.className = "status " + st.cls;
+
+  if (st.key === "out") {
+    say(m, "いってきます！");
+    setTimeout(() => { el.style.opacity = 0; }, 900);
+  } else {
+    if (el.style.opacity === "0") el.style.opacity = 1;
+    if (Math.random() < 0.4) {
+      const cur = usedSpots.get(m.id);
+      const next = pickSpot(cur);
+      if (next !== undefined) {
+        usedSpots.set(m.id, next);
+        const s = CONFIG.spots[next];
+        say(m, CONFIG.moveLines[Math.floor(Math.random() * CONFIG.moveLines.length)]);
+        el.style.left = s.x + "%";
+        el.style.top = s.y + "%";
+        el.style.width = (8.0 + (s.y - 30) * 0.04) + "%";
+        el.style.zIndex = Math.round(s.y);
+      }
+    } else {
+      say(m, randomLine(m));
+    }
+  }
+  updateStats();
+}
+setInterval(tick, 4200);
+
+setInterval(() => {
+  const m = CONFIG.members[Math.floor(Math.random() * CONFIG.members.length)];
+  if (m.status !== "out" && Math.random() < 0.7) say(m, randomLine(m));
+}, 6500);
+
+let newsCount = 0;
+function pushNews() {
+  const m = CONFIG.members[Math.floor(Math.random() * CONFIG.members.length)];
+  const msg = CONFIG.newsPool[Math.floor(Math.random() * CONFIG.newsPool.length)];
+  const ul = document.getElementById("news-list");
+  const li = document.createElement("li");
+  const now = new Date();
+  li.innerHTML = `<span class="t">${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}</span><span>${m.name}${msg}</span>`;
+  ul.prepend(li);
+  while (ul.children.length > 5) ul.removeChild(ul.lastChild);
+  if (++newsCount % 2 === 0) {
+    points += Math.floor(Math.random() * 5) + 1;
+    document.getElementById("points").textContent = points.toLocaleString();
+  }
+  if (newsCount % 4 === 0 && mission < CONFIG.missionMax) {
+    mission++;
+    document.getElementById("mission").textContent = mission;
+    document.getElementById("mission-bar").style.width = (mission / CONFIG.missionMax * 100) + "%";
+  }
+}
+setInterval(pushNews, 5200);
+pushNews();
+
+function renderTasks() {
+  document.getElementById("tasks").innerHTML = CONFIG.tasks.map((t, i) => `
+    <div class="task">
+      <div class="row"><span>${t.name}</span><span class="pct" id="pct-${i}">${t.pct}%</span></div>
+      <div class="row" style="font-weight:normal;color:#9a8158;font-size:.68vw">たんとう: ${t.owner}</div>
+      <span class="meter"><i id="bar-${i}" style="width:${t.pct}%"></i></span>
+    </div>`).join("");
+}
+renderTasks();
+setInterval(() => {
+  const i = Math.floor(Math.random() * CONFIG.tasks.length);
+  const t = CONFIG.tasks[i];
+  if (t.pct < 100) {
+    t.pct = Math.min(100, t.pct + Math.floor(Math.random() * 4) + 1);
+    document.getElementById("pct-" + i).textContent = t.pct + "%";
+    document.getElementById("bar-" + i).style.width = t.pct + "%";
+  }
+}, 9000);
+
+function updateStats() {
+  const onsite = CONFIG.members.filter(m => m.status !== "out").length;
+  document.getElementById("onsite").textContent = onsite;
+}
+updateStats();
+function updateClock() {
+  const d = new Date();
+  document.getElementById("clock").textContent =
+    "🕐 " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+updateClock();
+setInterval(updateClock, 20000);
+</script>
+</body>
+</html>
